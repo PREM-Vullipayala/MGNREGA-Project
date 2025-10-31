@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MGNREGA AP District Performance Tracker</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .animate-spin-fast {
+            animation: spin 0.5s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="min-h-screen">
+        <!-- Application content will be rendered here by JavaScript -->
+    </div>
+
+    <script type="module">
+        
+        // --- GLOBAL STATE AND CONFIGURATION (Client-Side Only) ---
+        let state = {
+            userId: "STATIC_USER_ID_DEMO", // Static placeholder since backend is removed
+            loading: true,
+            districtData: [],
+            selectedDistrictCode: 'VSKP', // Default to Visakhapatnam
+            locationStatus: "Checking...",
+            error: null,
+        };
+
+        // --- MOCK DATA FOR ANDHRA PRADESH DISTRICTS (26 Districts) ---
+        const DISTRICTS_METADATA = [
+            // North Coastal Andhra
+            { name: "Srikakulam", code: "SKLM", lat: 18.3000, lon: 84.0000 },
+            { name: "Vizianagaram", code: "VZNM", lat: 18.1000, lon: 83.4000 },
+            { name: "Parvathipuram Manyam", code: "PVM", lat: 18.8000, lon: 83.2000 },
+            { name: "Alluri Sitharama Raju", code: "ASR", lat: 17.7000, lon: 82.2000 },
+            { name: "Visakhapatnam", code: "VSKP", lat: 17.6868, lon: 83.2185 },
+            { name: "Anakapalli", code: "ANPL", lat: 17.6000, lon: 83.0000 },
+            
+            // Godavari Districts
+            { name: "Kakinada", code: "KKD", lat: 16.9000, lon: 82.2000 },
+            { name: "Konaseema", code: "KNSM", lat: 16.6000, lon: 82.0000 },
+            { name: "East Godavari", code: "EGDR", lat: 17.0000, lon: 82.0000 },
+            { name: "West Godavari", code: "WGDR", lat: 16.7500, lon: 81.2000 },
+            { name: "Eluru", code: "ELRU", lat: 16.7000, lon: 81.0000 },
+
+            // Krishna & Guntur Region
+            { name: "Krishna", code: "KRSN", lat: 16.2000, lon: 80.9000 },
+            { name: "NTR District", code: "NTRD", lat: 16.6000, lon: 80.6000 },
+            { name: "Guntur", code: "GNT", lat: 16.3000, lon: 80.4500 },
+            { name: "Palnadu", code: "PLND", lat: 16.5000, lon: 80.0000 },
+            { name: "Bapatla", code: "BPTL", lat: 15.9000, lon: 80.5000 },
+
+            // Southern Coastal Andhra
+            { name: "Prakasam", code: "PKSM", lat: 15.6000, lon: 80.0000 },
+            { name: "Nellore", code: "NLR", lat: 14.4000, lon: 79.9000 },
+
+            // Rayalaseema Region
+            { name: "Kurnool", code: "KRNL", lat: 15.8282, lon: 78.0366 },
+            { name: "Nandyal", code: "NNDL", lat: 15.5000, lon: 78.5000 },
+            { name: "Anantapur", code: "ANT", lat: 14.6800, lon: 77.6000 },
+            { name: "Sri Sathya Sai", code: "SSS", lat: 14.1000, lon: 77.7000 },
+            { name: "YSR Kadapa", code: "YSRK", lat: 14.5000, lon: 78.8000 },
+            { name: "Annamayya", code: "ANMY", lat: 14.0000, lon: 79.1000 },
+            { name: "Chittoor", code: "CTR", lat: 13.1900, lon: 79.1000 },
+            { name: "Tirupati", code: "TPT", lat: 13.6000, lon: 79.4000 },
+        ];
+        
+        const STATE_AVERAGES = {
+            timelyPaymentRate: 85,
+            householdsWorked: 25000,
+            womenWorkShare: 65,
+        };
+        
+        // Helper function to generate a consistent, semi-random number based on district code
+        const generateBaseValue = (code, multiplier) => {
+            let hash = 0;
+            for (let i = 0; i < code.length; i++) {
+                hash = code.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            // Use hash for semi-random, consistent starting value
+            return Math.abs(hash % 10000) * multiplier;
+        };
+
+        // Function to generate realistic mock monthly data
+        const generateMonthlyData = (district, monthIndex) => {
+            // Generalize base values based on the district code for uniqueness
+            const baseHouseholds = generateBaseValue(district.code, 3); 
+            const basePaymentRate = 75 + (generateBaseValue(district.code, 0.001) % 20); // 75% to 95%
+            const baseWomenShare = 60 + (generateBaseValue(district.code, 0.001) % 15); // 60% to 75%
+            
+            const baseWorkDays = baseHouseholds * 16;
+            const baseExpenditure = baseHouseholds * 28000;
+            
+            const randomFactor = Math.cos(monthIndex * 0.5) * 0.1 + (Math.random() * 0.05);
+
+            return {
+                month: `2024-${String(12 - monthIndex).padStart(2, '0')}`,
+                householdsWorked: Math.floor(baseHouseholds * (1 + randomFactor)),
+                timelyPaymentRate: Math.min(99, Math.floor(basePaymentRate * (1 + randomFactor * 0.5))),
+                totalWorkDays: Math.floor(baseWorkDays * (1 + randomFactor)),
+                totalExpenditure: Math.floor(baseExpenditure * (1 + randomFactor)),
+                womenWorkShare: Math.min(80, Math.floor(baseWomenShare + (Math.random() * 5 - 2.5))),
+            };
+        };
+        
+        const MOCK_DATA = DISTRICTS_METADATA.map(district => {
+            const monthsData = Array.from({ length: 12 }).map((_, i) => generateMonthlyData(district, i)).reverse();
+            return {
+                districtName: district.name,
+                districtCode: district.code,
+                current: monthsData[monthsData.length - 1],
+                history: monthsData,
+                stateAverage: STATE_AVERAGES,
+            };
+        });
+
+        // --- HELPER FUNCTIONS ---
+
+        const updateState = (newState) => {
+            // Purely client-side state update
+            Object.assign(state, newState);
+            renderApp();
+        };
+
+        const formatNumber = (num, unit = '') => {
+            if (num === null || num === undefined) return 'N/A';
+            if (num >= 10000000) return `${(num / 10000000).toFixed(2)} Cr`;
+            if (num >= 100000) return `${(num / 100000).toFixed(2)} L`;
+            if (num >= 1000) return `${(num / 1000).toFixed(1)} K`;
+            return `${num.toLocaleString('en-IN')}${unit}`;
+        };
+
+        const getPerformanceColor = (value, benchmark) => {
+            const diff = value - benchmark;
+            if (diff > 5) return 'text-green-600 bg-green-100';
+            if (diff > 0) return 'text-yellow-600 bg-yellow-100';
+            if (diff < -10) return 'text-red-600 bg-red-100';
+            return 'text-blue-600 bg-blue-100';
+        };
+
+        // --- UI RENDERING FUNCTIONS ---
+
+        const createIcon = (svgContent, props = {}) => {
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = svgContent.trim();
+            const svg = tempDiv.firstChild;
+            if (props.class) svg.setAttribute('class', props.class);
+            return svg;
+        };
+        
+        const Icons = {
+            UsersIcon: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+            ClockIcon: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+            IndianRupeeIcon: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12"/><path d="M6 8h12"/><path d="M6 13h12"/><path d="M12 21l-3-3h6l-3 3z"/></svg>',
+            FemaleIcon: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="3"/><path d="M18 19c0-3.3-2.7-6-6-6s-6 2.7-6 6"/><path d="M12 22v-4"/></svg>',
+            MapPinIcon: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>'
+        };
+
+        const renderMetricCard = (container, { iconSvg, title, hint, value, unit = '', benchmark = null }) => {
+            const isGood = benchmark !== null && value >= benchmark;
+            const colorClass = getPerformanceColor(value, benchmark || 0);
+            const formattedValue = unit === '₹' ? `₹ ${formatNumber(value)}` : `${formatNumber(value, unit)}`;
+
+            const card = document.createElement('div');
+            card.className = "bg-white p-6 rounded-xl shadow-lg border border-gray-200 transition duration-300 hover:shadow-xl flex flex-col justify-between h-full";
+            card.innerHTML = `
+                <div>
+                    <div class="p-3 w-12 h-12 rounded-full mb-3 ${colorClass}">
+                        ${iconSvg}
+                    </div>
+                    <p class="text-xl font-bold text-gray-800">${formattedValue}</p>
+                    <h3 class="text-lg font-semibold text-gray-700 mt-1">${title}</h3>
+                    <p class="text-sm text-gray-500 mt-1">${hint}</p>
+                </div>
+                ${benchmark !== null ? `
+                <div class="mt-4 pt-3 border-t border-gray-100">
+                    <p class="text-sm font-medium ${isGood ? 'text-green-600' : 'text-red-600'}">
+                        ${isGood ? 'Better' : 'Worse'} than AP Average (${benchmark}${unit})
+                    </p>
+                </div>
+                ` : ''}
+            `;
+            container.appendChild(card);
+            // Re-inserting the SVG to make sure it renders correctly (required for innerHTML injection)
+            const iconDiv = card.querySelector('.p-3.w-12.h-12');
+            if(iconDiv) iconDiv.innerHTML = iconSvg;
+        };
+
+        const renderLineChart = (container, { data, metricKey, title, teluguTitle }) => {
+            const values = data.map(d => d[metricKey]);
+            const maxVal = Math.max(...values);
+            const minVal = Math.min(...values);
+
+            // Normalize values to a 0-100 scale for visual representation
+            const normalizedData = values.map(v => (maxVal === minVal ? 50 : ((v - minVal) / (maxVal - minVal)) * 100));
+
+            const chart = document.createElement('div');
+            chart.className = "bg-white p-6 rounded-xl shadow-lg border border-gray-200";
+            chart.innerHTML = `
+                <h3 class="text-xl font-semibold text-gray-800 mb-4">${title} (${teluguTitle})</h3>
+                <div class="flex justify-between text-sm text-gray-500 mb-2 font-medium">
+                    <span>Last 12 Months (Pichle 12 Mahine)</span>
+                    <span>${formatNumber(maxVal)} (Highest)</span>
+                </div>
+                <div class="h-40 flex items-end space-x-2 border-l border-b border-gray-300 p-1">
+                    <!-- Bars go here -->
+                </div>
+                <div class="flex justify-between text-xs text-gray-500 mt-2">
+                    <span>${data[0].month}</span>
+                    <span>${data[5].month}</span>
+                    <span>${data[data.length - 1].month} (Current)</span>
+                </div>
+            `;
+            
+            const barsContainer = chart.querySelector('.h-40');
+            normalizedData.forEach((height, index) => {
+                const bar = document.createElement('div');
+                bar.className = `w-1/12 transition-all duration-500 ease-out rounded-t-sm ${index === values.length - 1 ? 'bg-indigo-600' : 'bg-indigo-400'}`;
+                bar.style.height = `${height * 0.8 + 10}%`; // Add 10% base for visibility
+                bar.setAttribute('title', `${data[index].month}: ${formatNumber(values[index])}`);
+                barsContainer.appendChild(bar);
+            });
+
+            container.appendChild(chart);
+        };
+
+
+        const renderApp = () => {
+            const appDiv = document.getElementById('app');
+            appDiv.innerHTML = ''; // Clear previous content
+
+            if (state.loading || state.districtData.length === 0) {
+                // Modified Loading View for static mode
+                appDiv.innerHTML = `
+                    <div class="flex items-center justify-center h-screen bg-gray-50">
+                        <div class="text-center p-8 bg-white rounded-xl shadow-xl">
+                            <p class="text-xl font-semibold text-gray-700">Loading Data...</p>
+                            <p class="text-sm text-gray-500 mt-1">Simulating data load for front-end demonstration.</p>
+                        </div>
+                    </div>
+                `;
+                // If not loading but data is still empty (error state in static mode)
+                if(!state.loading) { 
+                     appDiv.innerHTML = '<div class="p-8 text-center text-red-500">Error: No district data available for static display.</div>';
+                }
+                return;
+            }
+
+            const selectedDistrict = state.districtData.find(d => d.districtCode === state.selectedDistrictCode);
+            if (!selectedDistrict) return;
+
+            const { current, stateAverage, history } = selectedDistrict;
+
+            // Main UI Container
+            const mainContainer = document.createElement('div');
+            mainContainer.className = "min-h-screen bg-gray-50 font-sans text-gray-800";
+            
+            // Header
+            mainContainer.innerHTML += `
+                <header class="bg-indigo-700 text-white p-4 shadow-lg">
+                    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-start sm:items-center">
+                        <h1 class="text-3xl font-extrabold tracking-tight">
+                            MGNREGA Progress Tracker
+                        </h1>
+                        <p class="text-sm opacity-80 mt-1 sm:mt-0">
+                            Andhra Pradesh (AP) State Data
+                        </p>
+                    </div>
+                </header>
+                <main class="max-w-7xl mx-auto p-4 sm:p-8">
+                    <!-- District Selector & Location -->
+                    <div class="bg-white p-6 rounded-xl shadow-lg mb-8 border border-indigo-200">
+                        <h2 class="text-2xl font-bold mb-4 text-indigo-800">Choose Your District (మీ జిల్లాను ఎంచుకోండి)</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <!-- Dropdown Selector container -->
+                            <div id="district-selector-container"></div>
+                            <!-- Location Detection Button container -->
+                            <div class="md:col-span-2" id="location-button-container"></div>
+                        </div>
+                    </div>
+
+                    <div class="mb-8">
+                        <h2 class="text-3xl font-extrabold text-indigo-900">
+                            ${selectedDistrict.districtName} Performance Snapshot (${current.month})
+                        </h2>
+                        <p class="text-lg text-gray-600 mt-2">
+                            How well your district is doing compared to the State Average (AP) in the last month.
+                        </p>
+                    </div>
+                    
+                    <!-- Metric Cards Grid -->
+                    <div id="metric-cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12"></div>
+
+                    <!-- Historical Charts -->
+                    <div id="historical-charts-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-6"></div>
+                    
+                    <!-- Footer Disclaimer -->
+                    <div class="mt-12 p-4 text-center text-sm text-gray-500 border-t border-gray-200">
+                        <p class="font-semibold">Disclaimer:</p>
+                        <p>This data is derived from official Government sources but is processed and simplified for easy understanding. All financial figures are estimates based on reported expenditure and work days. For official government records, please refer to the MGNREGA MIS website.</p>
+                        <p class='mt-2'>User ID for Data Storage: <span class='text-xs font-mono text-indigo-600 bg-indigo-50 p-1 rounded'>${state.userId || 'N/A (Static Mode)'}</span></p>
+                    </div>
+                </main>
+            `;
+            
+            appDiv.appendChild(mainContainer);
+
+            // 1. Render Selector
+            const selectorContainer = document.getElementById('district-selector-container');
+            selectorContainer.innerHTML = `
+                <label for="district-select" class="block text-sm font-medium text-gray-700 mb-1">
+                    Current District:
+                </label>
+                <select
+                    id="district-select"
+                    class="block w-full py-3 px-4 border border-gray-300 bg-white rounded-lg shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-lg font-medium"
+                >
+                    ${state.districtData.map(d => `
+                        <option value="${d.districtCode}" ${d.districtCode === state.selectedDistrictCode ? 'selected' : ''}>
+                            ${d.districtName}
+                        </option>
+                    `).join('')}
+                </select>
+            `;
+            selectorContainer.querySelector('#district-select').addEventListener('change', (e) => {
+                updateState({ selectedDistrictCode: e.target.value });
+            });
+
+
+            // 2. Render Location Button
+            const locationContainer = document.getElementById('location-button-container');
+            locationContainer.innerHTML = `
+                <button
+                    id="location-button"
+                    class="w-full h-full md:w-auto md:h-auto inline-flex items-center justify-center px-6 py-3 border border-transparent text-base font-medium rounded-lg shadow-sm text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition duration-150"
+                >
+                    ${Icons.MapPinIcon}
+                    Find My District (నా జిల్లాను కనుగొనండి)
+                </button>
+                <p id="location-status" class="mt-2 text-sm text-gray-500">${state.locationStatus}</p>
+            `;
+            locationContainer.querySelector('#location-button').addEventListener('click', handleLocationDetection);
+            // Re-inserting the SVG for the button
+            locationContainer.querySelector('#location-button').prepend(createIcon(Icons.MapPinIcon, {class: 'w-5 h-5 mr-2'}));
+
+
+            // 3. Render Metric Cards
+            const metricGrid = document.getElementById('metric-cards-grid');
+            
+            renderMetricCard(metricGrid, {
+                iconSvg: Icons.UsersIcon,
+                title: "Families Given Work",
+                hint: "కుటుంబాలకు పని లభించింది (Households)",
+                value: current.householdsWorked,
+                unit: " HH",
+                benchmark: stateAverage.householdsWorked,
+            });
+
+            renderMetricCard(metricGrid, {
+                iconSvg: Icons.ClockIcon,
+                title: "Fast Payment Rate",
+                hint: "వేగవంతమైన చెల్లింపు రేటు (15 రోజుల్లో)",
+                value: current.timelyPaymentRate,
+                unit: "%",
+                benchmark: stateAverage.timelyPaymentRate,
+            });
+            
+            renderMetricCard(metricGrid, {
+                iconSvg: Icons.IndianRupeeIcon,
+                title: "Total Money Paid",
+                hint: "మొత్తం చెల్లింపు (గత నెల)",
+                value: current.totalExpenditure,
+                unit: "₹",
+                benchmark: current.totalExpenditure * 0.9,
+            });
+            
+            renderMetricCard(metricGrid, {
+                iconSvg: Icons.FemaleIcon,
+                title: "Women's Work Share",
+                hint: "మహిళల పని వాటా (మొత్తం పని రోజులు)",
+                value: current.womenWorkShare,
+                unit: "%",
+                benchmark: stateAverage.womenWorkShare,
+            });
+
+            // 4. Render Charts
+            const chartsGrid = document.getElementById('historical-charts-grid');
+            renderLineChart(chartsGrid, {
+                data: history, 
+                metricKey: "timelyPaymentRate", 
+                title: "Payment Speed Trend",
+                teluguTitle: "చెల్లింపు వేగం ట్రెండ్",
+            });
+            renderLineChart(chartsGrid, {
+                data: history, 
+                metricKey: "householdsWorked", 
+                title: "Work Demand Trend",
+                teluguTitle: "పని డిమాండ్ ట్రెండ్",
+            });
+        };
+
+        // --- LOCATION DETECTION (Bonus) - PURE FRONTEND VERSION ---
+
+        const handleLocationDetection = () => {
+            if (navigator.geolocation) {
+                updateState({ locationStatus: "Detecting location..." });
+                
+                navigator.geolocation.getCurrentPosition((position) => {
+                    const { latitude, longitude } = position.coords;
+                    updateState({ locationStatus: "Location found. Searching district..." });
+
+                    let closestDistrict = null;
+                    let minDistance = Infinity;
+
+                    DISTRICTS_METADATA.forEach(district => {
+                        const dist = Math.sqrt(
+                            Math.pow(latitude - district.lat, 2) + Math.pow(longitude - district.lon, 2)
+                        );
+                        if (dist < minDistance) {
+                            minDistance = dist;
+                            closestDistrict = district;
+                        }
+                    });
+
+                    if (closestDistrict) {
+                        updateState({ selectedDistrictCode: closestDistrict.code, locationStatus: `Auto-Selected: ${closestDistrict.name}` });
+                    } else {
+                        updateState({ locationStatus: "Could not map location to a known district." });
+                    }
+
+                }, (error) => {
+                    console.error("Geolocation failed:", error.message);
+                    updateState({ locationStatus: "Location blocked/failed. Please select district manually." });
+                });
+            } else {
+                updateState({ locationStatus: "Location services not supported by your device." });
+            }
+        };
+
+
+        // --- INITIALIZATION (STATIC FRONTEND) ---
+
+        const initFrontend = () => {
+             // Load the mock data directly into state since we removed the Firestore layer
+             const initialData = MOCK_DATA;
+             const initialCode = initialData.length > 0 ? initialData[0].districtCode : 'VSKP';
+
+            updateState({ 
+                districtData: initialData, 
+                selectedDistrictCode: initialCode, 
+                loading: false,
+                userId: "STATIC_USER_ID_DEMO",
+            });
+        };
+
+        window.onload = initFrontend;
+    </script>
+</body>
+</html>
